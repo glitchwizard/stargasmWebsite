@@ -1,5 +1,9 @@
 .App {
   color: white;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
 }
 
 .App-logo {
@@ -10,11 +14,11 @@
 }
 
 .App-header {
-  min-height: 100vh;
+  position: relative;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   font-size: calc(10px + 2vmin);
   color: gray;
 }
@@ -33,19 +37,29 @@
 }
 
 .AppText {
-  transition: opacity 1s ease-in-out;
+  position: absolute;
+  /* Keep the original center half a viewport below the controls. */
+  bottom: calc(100% - 50vh);
+  bottom: calc(100% - 50dvh);
+  transform: translateY(50%);
+  transform-origin: center bottom;
+  transition: bottom 1s ease-in-out, transform 1s ease-in-out;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
 }
 
-.AppText[aria-hidden="true"] {
+.AppText--compact {
+  bottom: 24px;
+  transform: translateY(0) scale(0.4);
+}
+
+.callToAction {
+  transition: opacity 1s ease-in-out;
+}
+
+.callToAction[aria-hidden="true"] {
   opacity: 0;
-}
-
-img {
-
 }
 
 .youtubePlayerContainer {

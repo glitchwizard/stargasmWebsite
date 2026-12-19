@@ -44,34 +44,44 @@ it('starts the ready player and switches the volume icon when muted', () => {
   expect(icon.getAttribute('src')).toBe('/assets/muteIcon.svg');
 });
 
-it('keeps the logo and text hidden from actual playback through pauses until the song ends', () => {
+it('keeps the same pulsing logo compact through pauses and restores it when playback ends', () => {
   const overlay = div.querySelector('.AppText');
+  const logo = overlay.querySelector('.App-logo');
+  const label = overlay.querySelector('.callToAction');
   const play = div.querySelector('#playButtonIcon');
-  expect(overlay.textContent).toContain('LISTEN TO');
-  expect(overlay.querySelector('.App-logo')).not.toBeNull();
+  const expectCompact = compact => {
+    expect(overlay.classList.contains('AppText--compact')).toBe(compact);
+    expect(label.getAttribute('aria-hidden')).toBe(String(compact));
+    expect(div.querySelector('.App-logo')).toBe(logo);
+    expect(logo.closest('[aria-hidden="true"]')).toBeNull();
+  };
+
+  expect(label.textContent).toContain('LISTEN TO');
+  expectCompact(false);
   expect(youtube.props.opts.playerVars.loop).toBeFalsy();
   expect(youtube.props.opts.playerVars.playlist).toBeUndefined();
 
   youtube.props.onReady({target: player});
   youtube.props.onPause();
-  expect(overlay.getAttribute('aria-hidden')).toBe('false');
+  expectCompact(false);
   play.click();
   expect(player.playVideo).toHaveBeenCalledTimes(2);
-  expect(overlay.getAttribute('aria-hidden')).toBe('false');
+  expectCompact(false);
 
   youtube.props.onPlay();
-  expect(overlay.getAttribute('aria-hidden')).toBe('true');
+  expectCompact(true);
   play.click();
   expect(player.pauseVideo).toHaveBeenCalledTimes(1);
   youtube.props.onPause();
-  expect(overlay.getAttribute('aria-hidden')).toBe('true');
+  expectCompact(true);
   youtube.props.onPlay();
+  expectCompact(true);
   youtube.props.onEnd();
-  expect(overlay.getAttribute('aria-hidden')).toBe('false');
+  expectCompact(false);
   expect(player.playVideo).toHaveBeenCalledTimes(2);
 
   play.click();
   expect(player.playVideo).toHaveBeenCalledTimes(3);
   youtube.props.onPlay();
-  expect(overlay.getAttribute('aria-hidden')).toBe('true');
+  expectCompact(true);
 });
