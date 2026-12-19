@@ -18,28 +18,16 @@ class App extends Component {
 
     this.state = {
       volume: 20,
-      paused: false,
+      isPlaying: false,
+      showLogo: true,
       player: null,
-      playButtonState: pauseButton,
       muteButtonToggle: unMuteButton
     };
 
     this._onReady = this._onReady.bind(this);
     this.toggleMute = this.toggleMute.bind(this);
-    this.handlePlayerPause = this.handlePlayerPause.bind(this);
-    this.handlePlayerPlay = this.handlePlayerPlay.bind(this);
     this.handleVolume = this.handleVolume.bind(this);
     this.togglePlay = this.togglePlay.bind(this);
-  }
-
-  handlePlayerPause() {
-    this.setState({paused: true});
-    this.state.player.pauseVideo();
-  }
-
-  handlePlayerPlay() {
-    this.setState({paused: false});
-    this.state.player.playVideo();
   }
 
   handleVolume(event) {
@@ -66,13 +54,12 @@ class App extends Component {
   }
 
   togglePlay() {
-    console.log(this.state);
-    if (this.state.paused) {
-      this.setState({playButtonState: pauseButton});
-      this.handlePlayerPlay();
+    const {player, isPlaying} = this.state;
+    if (!player) return;
+    if (isPlaying) {
+      player.pauseVideo();
     } else {
-      this.setState({playButtonState: playButton});
-      this.handlePlayerPause();
+      player.playVideo();
     }
   }
 
@@ -85,11 +72,9 @@ class App extends Component {
       playerVars: {
         autoplay: 1,
         controls: 0,
-        loop: 1,
         enablejsapi: 1,
         iv_load_policy: 3,
-        modestbranding: 1,
-        playlist: 'lpMESlFzTx0'
+        modestbranding: 1
       }
     }
 
@@ -103,6 +88,9 @@ class App extends Component {
             containerClassName='youtubePlayerContainer'
             opts={youTubeOptions}
             onReady={this._onReady}
+            onPlay={() => this.setState({isPlaying: true, showLogo: false})}
+            onPause={() => this.setState({isPlaying: false})}
+            onEnd={() => this.setState({isPlaying: false, showLogo: true})}
           />
         </div>
         <Header
@@ -110,11 +98,11 @@ class App extends Component {
           onTogglePlay={this.togglePlay}
           onToggleMute={this.toggleMute}
           volume={this.state.volume}
-          playButtonState={this.state.playButtonState}
+          playButtonState={this.state.isPlaying ? pauseButton : playButton}
           muteButtonToggle={this.state.muteButtonToggle}
         />
-        <div className="App-header" onClick={()=>this.state.player.playVideo()}>
-          <div className='AppText'>
+        <div className="App-header" onClick={() => this.state.player && this.state.player.playVideo()}>
+          <div className="AppText" aria-hidden={!this.state.showLogo}>
             <div className='callToAction'> LISTEN TO </div>
             <img src={stargasmLogo}
               className="App-logo"
