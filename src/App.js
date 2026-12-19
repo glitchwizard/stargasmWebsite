@@ -19,7 +19,7 @@ class App extends Component {
     this.state = {
       volume: 20,
       isPlaying: false,
-      showLogo: true,
+      compactLogo: false,
       player: null,
       muteButtonToggle: unMuteButton
     };
@@ -88,9 +88,9 @@ class App extends Component {
             containerClassName='youtubePlayerContainer'
             opts={youTubeOptions}
             onReady={this._onReady}
-            onPlay={() => this.setState({isPlaying: true, showLogo: false})}
+            onPlay={() => this.setState({isPlaying: true, compactLogo: true})}
             onPause={() => this.setState({isPlaying: false})}
-            onEnd={() => this.setState({isPlaying: false, showLogo: true})}
+            onEnd={() => this.setState({isPlaying: false, compactLogo: false})}
           />
         </div>
         <Header
@@ -102,12 +102,9 @@ class App extends Component {
           muteButtonToggle={this.state.muteButtonToggle}
         />
         <div className="App-header" onClick={() => this.state.player && this.state.player.playVideo()}>
-          <div className="AppText" aria-hidden={!this.state.showLogo}>
-            <div className='callToAction'> LISTEN TO </div>
-            <img src={stargasmLogo}
-              className="App-logo"
-              alt="logo" />
-
+          <div className={this.state.compactLogo ? 'AppText AppText--compact' : 'AppText'}>
+            <div className="callToAction" aria-hidden={this.state.compactLogo}>LISTEN TO</div>
+            <img src={stargasmLogo} className="App-logo" alt="Stargasm" />
           </div>
         </div>
         <Particles
