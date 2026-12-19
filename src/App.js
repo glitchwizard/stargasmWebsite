@@ -4,11 +4,13 @@ import Particles from 'react-particles-js';
 import stargasmLogo from '../src/assets/2018-02-18---Stargasm-logo2_02.png';
 import particleConfig from './assets/particlesjs-config.json';
 import YouTube from 'react-youtube';
-import muteButton from './assets/muteIcon.svg';
-import unMuteButton from './assets/speakerIcon.svg';
 import pauseButton from './assets/pauseButton.svg';
 import playButton from './assets/playButton.svg';
 import Header from './components/Header/Header';
+
+// Serve these SVGs as files because their XML namespaces aren't valid JSX.
+const muteButton = `${process.env.PUBLIC_URL}/assets/muteIcon.svg`;
+const unMuteButton = `${process.env.PUBLIC_URL}/assets/speakerIcon.svg`;
 
 class App extends Component {
   constructor(props) {
@@ -47,12 +49,10 @@ class App extends Component {
 
 
   _onReady(event) {
-    this.setState({
-      player: event.target,
-
-    });
-    setTimeout(this.state.player.playVideo(),1000);
-    this.state.player.setVolume(20);
+    const player = event.target;
+    this.setState({player});
+    player.playVideo();
+    player.setVolume(this.state.volume);
   }
 
   toggleMute() {
