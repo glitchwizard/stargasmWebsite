@@ -1,26 +1,20 @@
 import React, {lazy, Suspense, useEffect} from 'react';
 import ReactDOM from 'react-dom';
 import './index.css';
+import {returnToGalaxy} from './components/Galaxy/navigation';
 import * as serviceWorker from './serviceWorker';
 
 const {pathname, search} = window.location;
 const isGalaxy = /^\/galaxy\/?$/.test(pathname);
+const isBand = /^\/galaxy\/band\/?$/.test(pathname);
 const fromGalaxy = pathname === '/' && new URLSearchParams(search).get('from') === 'galaxy';
 
 // Separate page bundles keep the homepage and map independent.
 const Page = isGalaxy
   ? lazy(() => import('./components/Galaxy/Galaxy'))
-  : lazy(() => import('./App'));
-
-function returnToGalaxy() {
-  // Reuse the previous map when possible. Closing should never add the
-  // homepage back to the history stack.
-  if (document.referrer === window.location.origin + '/galaxy' && window.history.length > 1) {
-    window.history.back();
-  } else {
-    window.location.replace('/galaxy');
-  }
-}
+  : isBand
+    ? lazy(() => import('./components/Galaxy/Band'))
+    : lazy(() => import('./App'));
 
 function ReturnToGalaxy() {
   useEffect(() => {
@@ -59,7 +53,7 @@ ReactDOM.render(
     <Suspense fallback={<div className="page-loading" />}>
       <Page />
     </Suspense>
-    {fromGalaxy && <ReturnToGalaxy />}
+    {(fromGalaxy || isBand) && <ReturnToGalaxy />}
   </>,
   document.getElementById('root')
 );

@@ -41,6 +41,10 @@
   pointer-events: none;
   animation: sgDepart 0.16s ease-out forwards;
 }
+#sg-atlas.returning > :not(canvas) {
+  pointer-events: none;
+  opacity: var(--arrival, 0);
+}
 @keyframes sgDepart {
   to {
     opacity: 0;
@@ -371,7 +375,6 @@
   max-height: 17cqh;
   object-fit: contain;
 }
-#sg-atlas .more,
 #sg-atlas .watch {
   display: inline-block;
   margin-top: 14px;
@@ -380,7 +383,6 @@
   color: var(--tone);
   text-decoration: none;
 }
-#sg-atlas .more:hover,
 #sg-atlas .watch:hover {
   text-decoration: underline;
 }

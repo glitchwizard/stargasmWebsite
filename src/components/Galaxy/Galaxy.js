@@ -9,9 +9,7 @@ const destinations = [
     tone: '#ff92de',
     rgb: '255,24,166',
     light: '255,176,223',
-    title: 'Stargasm',
-    text: 'A little cosmic, a little chaotic. Stargasm lives somewhere between the first spark of a riff and the last echo in the room.',
-    link: 'Visit Stargasm',
+    bio: true,
   },
   {
     name: 'Music',
@@ -54,7 +52,9 @@ export default function Galaxy() {
   // React owns the controls and the card. The canvas positions the stars
   // and their hit targets every frame without re-rendering the page.
   useLayoutEffect(() => {
-    const galaxy = createGalaxy(root.current, destinations, setSelection);
+    const galaxy = createGalaxy(root.current, destinations, setSelection, () => {
+      window.location.assign('/galaxy/band');
+    });
     engine.current = galaxy;
     return () => {
       galaxy.destroy();
@@ -118,8 +118,8 @@ export default function Galaxy() {
             className="planet"
             type="button"
             aria-label={d.name}
-            aria-expanded={selected === d}
-            aria-controls="sg-data"
+            aria-expanded={d.bio ? undefined : selected === d}
+            aria-controls={d.bio ? undefined : 'sg-data'}
           >
             <span className="star-name" aria-hidden="true" style={{'--tone': d.tone}}>
               {d.name}
@@ -194,11 +194,6 @@ export default function Galaxy() {
               />
             )}
             <p>{selected.text}</p>
-            {selected.link && (
-              <a className="more" href={homepage}>
-                {selected.link}
-              </a>
-            )}
             {selected.session && (
               <a className="watch" href={homepage} onClick={depart}>
                 Watch the session

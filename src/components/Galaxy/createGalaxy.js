@@ -1,6 +1,7 @@
 import createDisk, {fixed} from './disk';
 import {PI, TAU, clamp, mix} from './math';
 import mapGrid from './mapGrid';
+import {markDeparture, takeReturnStar} from './navigation';
 import {bloom, lens, spectra, lightLayer, splat, expose, backdrop} from './light';
 
 const {abs, sin, cos, sqrt, hypot, exp, pow, floor, min, max} = Math;
@@ -16,7 +17,7 @@ function previousView() {
   }
 }
 
-export default function createGalaxy(root, destinations, select) {
+export default function createGalaxy(root, destinations, select, visitBand) {
   const listeners = [];
   function listen(target, event, callback, options) {
     target.addEventListener(event, callback, options);
@@ -490,26 +491,37 @@ export default function createGalaxy(root, destinations, select) {
       g.restore();
     }
   }
-  // Fly through the selected star only when Watch the session is pressed.
+  // Run the same tunnel in both directions. Only a completed departure
+  // arms a return, so reloads and canceled flights start on the ordinary map.
   const jumpMs = 1850;
   let jump = null;
   function ramp(t, a, b) {
     const u = clamp((t - a) / (b - a));
     return u * u * (3 - 2 * u);
   }
-  function cancelJump() {
-    if (!jump) return;
+  function endFlight() {
     jump = null;
     root.inert = false;
-    root.classList.remove('jumping');
+    root.classList.remove('jumping', 'returning');
+    root.style.removeProperty('--arrival');
     cameraDirty = true;
-    redraw();
+  }
+
+  function cancelJump() {
+    endFlight();
+    if (active?.destination.bio) clear();
     if (!panel.hidden) $('.watch')?.focus({preventScroll: true});
+    redraw();
   }
 
   function fly(arrive) {
-    if (!active?.destination.session || !pinned || media.matches) return false;
-    if (jump) return true;
+    if (!active || !pinned || media.matches) return false;
+    if (!jump) startFlight(active, arrive);
+    return true;
+  }
+
+  function startFlight(star, arrive) {
+    const returning = !arrive;
     // Independent 3D positions, so starting a flight never changes an orbit.
     const stars = Array.from({length: width < 600 ? 1050 : 1800}, () => {
       const a = Math.random() * TAU,
@@ -528,40 +540,48 @@ export default function createGalaxy(root, destinations, select) {
     });
     hand.in = false;
     jump = {
+      star,
       arrive,
-      start: performance.now(),
-      t: 0,
+      returning,
       stars,
-      x: active.tx,
-      y: active.ty,
-      fromX: active.tx / width,
-      fromY: active.ty / height,
+      start: performance.now(),
+      t: returning ? 1 : 0,
+      x: returning ? width / 2 : star.tx,
+      y: returning ? height / 2 : star.ty,
     };
-    root.classList.add('jumping');
+    root.classList.add(returning ? 'returning' : 'jumping');
     root.inert = true;
     redraw();
-
-    return true;
   }
+
   function advanceJump(now) {
     if (!jump) return;
-    const t = (jump.t = clamp((now - jump.start) / jumpMs));
-    const aim = ramp(t, 0, 0.34);
-    jump.x = width * mix(jump.fromX, 0.5, aim);
-    jump.y = height * mix(jump.fromY, 0.5, aim);
-
-    if (t === 1) {
-      const {arrive} = jump;
+    const progress = clamp((now - jump.start) / jumpMs);
+    const {star, returning, arrive} = jump;
+    jump.t = returning ? 1 - progress : progress;
+    jump.x = width / 2;
+    jump.y = height / 2;
+    if (returning) {
+      if (jump.t < 0.15) root.style.setProperty('--arrival', 1 - ramp(jump.t, 0, 0.15));
+      if (progress === 1) endFlight();
+    } else if (progress === 1) {
+      markDeparture(star.destination.name);
       jump = null;
       arrive();
       return true;
     }
   }
+
   function aimAtStar() {
-    const i = focusIndex,
+    const i = worlds.indexOf(jump.star),
       k = 1 + 110 * jump.t ** 3;
     const sx = screenX(X[i], Y[i], Z[i]),
       sy = screenY(X[i], Y[i], Z[i]);
+    // Interpolate from the live projection. At t=0 this transform is
+    // the identity, even after a resize or several seconds of disk rotation.
+    const aim = ramp(jump.t, 0, 0.34);
+    jump.x = mix(sx, width / 2, aim);
+    jump.y = mix(sy, height / 2, aim);
     cx = jump.x + (cx - sx) * k;
     cy = jump.y + (cy - sy) * k;
     R *= k;
@@ -619,7 +639,7 @@ export default function createGalaxy(root, destinations, select) {
     }
     g.globalAlpha = 1;
     const flare = ramp(t, 0.04, 0.21) * (1 - ramp(t, 0.21, 0.47)) + 0.9 * arrival;
-    bloom(g, 0, 0, unit * (0.095 + 0.18 * flare), active.rgb, 0.98);
+    bloom(g, 0, 0, unit * (0.095 + 0.18 * flare), jump.star.rgb, 0.98);
     bloom(g, 0, 0, unit * (0.026 + 0.1 * flare), '212,239,255', 0.93);
     lens(g, 0, 0, unit * (0.08 + 0.65 * flare), '106,208,255', 0.76, tilt * (1 - drive) * 0.35);
     g.restore();
@@ -643,7 +663,7 @@ export default function createGalaxy(root, destinations, select) {
       drawJump(ctx);
       return;
     }
-    if (cameraDirty || focusIndex >= 0) updateView();
+    if (cameraDirty || focusIndex >= 0 || jump) updateView();
     if (jump) aimAtStar();
     const g = ctx;
     g.globalCompositeOperation = 'source-over';
@@ -745,7 +765,11 @@ export default function createGalaxy(root, destinations, select) {
       stopGlide();
       root.classList.add('exploring');
       focusOn(w);
-      select({destination: w.destination, keyboard});
+      if (w.destination.bio) {
+        if (!fly(visitBand)) visitBand();
+      } else {
+        select({destination: w.destination, keyboard});
+      }
     }
     if (paused) draw(0);
   }
@@ -1076,12 +1100,27 @@ export default function createGalaxy(root, destinations, select) {
       // Returning with browser Back still keeps the view in cached pages.
     }
   }
+  function flyBack() {
+    const name = takeReturnStar();
+    const star = worlds.find((w) => w.destination.name === name);
+    if (!star || media.matches) return;
+    holdHover = true;
+    startFlight(star);
+  }
+
   function resume() {
-    jump = null;
-    root.inert = false;
-    root.classList.remove('jumping');
-    if (active) dismiss();
-    cameraDirty = true;
+    // A back/forward cache hit keeps the outbound panel, focus and camera
+    // alive. Reset the panel without starting a second zoom animation.
+    endFlight();
+    unselect();
+    active = null;
+    pinned = false;
+    focusIndex = -1;
+    focusTime = 1;
+    focusWeights.fill(0);
+    root.classList.remove('exploring');
+    select(null);
+    flyBack();
     sync();
   }
 
@@ -1091,6 +1130,7 @@ export default function createGalaxy(root, destinations, select) {
   });
   listen(media, 'change', () => {
     paused = media.matches;
+    if (media.matches && jump) cancelJump();
     sync();
   });
   listen(document, 'visibilitychange', sync);
@@ -1115,6 +1155,8 @@ export default function createGalaxy(root, destinations, select) {
     camera.zoom = camera.target = clamp(saved.zoom, limits.far, limits.near);
   }
   layout();
+  flyBack();
+  if (jump) draw(0);
   sync();
 
   function destroy() {

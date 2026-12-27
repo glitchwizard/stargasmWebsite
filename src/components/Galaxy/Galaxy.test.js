@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import {act} from 'react-dom/test-utils';
 import Galaxy from './Galaxy';
 import createDisk from './disk';
+import {markDeparture} from './navigation';
 
 let container;
 let reduced;
@@ -36,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   ReactDOM.unmountComponentAtNode(container);
   container.remove();
+  window.history.replaceState(null, '', '/galaxy');
   jest.restoreAllMocks();
   delete window.IntersectionObserver;
   delete window.ResizeObserver;
@@ -127,3 +129,72 @@ it('restores the disk orientation when returning to a new page instance', () => 
     expect(restored.Y[i]).toBeCloseTo(disk.Y[i], 3);
   }
 });
+
+// Simulate both browser strategies for Back. One resumes the frozen map,
+// the other mounts a new one with the original history entry.
+function resumeMap() {
+  act(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+  });
+}
+function finishFlight() {
+  act(() => {
+    frame(performance.now() + 2200);
+  });
+}
+
+it('launches directly from The band and cancels without leaving a card or a return trip', () => {
+  ReactDOM.render(<Galaxy />, container);
+  clickButton(get('[aria-label="The band"]'));
+  expect(get('.jumping')).toBeTruthy();
+  expect(get('.details').hidden).toBe(true);
+  escape();
+  expect(get('.jumping')).toBeNull();
+  expect(get('.exploring')).toBeNull();
+  expect(get('.details').hidden).toBe(true);
+  expect(window.history.state?.returnStar).toBeUndefined();
+});
+
+it.each(['Live', 'Music', 'The band'])(
+  'reverses the trip from %s once when restoring a cached galaxy',
+  (name) => {
+    ReactDOM.render(<Galaxy />, container);
+    clickButton(get('[aria-label="' + name + '"]'));
+    if (name !== 'The band') clickButton(get('.watch'));
+    markDeparture(name);
+    resumeMap();
+    expect(get('.jumping')).toBeNull();
+    expect(get('.returning')).toBeTruthy();
+    expect(get('.details').hidden).toBe(true);
+    finishFlight();
+    expect(get('.returning')).toBeNull();
+    expect(get('main').inert).toBe(false);
+    resumeMap();
+    expect(get('.returning')).toBeNull();
+  }
+);
+
+it('returns on a fresh mount, preserving unrelated history and skipping subsequent reloads', () => {
+  window.history.replaceState({other: 7}, '', '/galaxy');
+  markDeparture('Live');
+  ReactDOM.render(<Galaxy />, container);
+  expect(get('.returning')).toBeTruthy();
+  expect(window.history.state).toEqual({other: 7});
+  escape();
+  expect(get('.returning')).toBeNull();
+  ReactDOM.unmountComponentAtNode(container);
+  ReactDOM.render(<Galaxy />, container);
+  expect(get('.returning')).toBeNull();
+});
+
+it.each(['band', 'live'])(
+  'cleans up the direct %s return and respects reduced motion',
+  (source) => {
+    window.history.replaceState(null, '', '/galaxy#from-' + source);
+    reduced = true;
+    ReactDOM.render(<Galaxy />, container);
+    expect(get('.returning')).toBeNull();
+    expect(window.location.hash).toBe('');
+    expect(get('[aria-label="Resume motion"]')).toBeTruthy();
+  }
+);
