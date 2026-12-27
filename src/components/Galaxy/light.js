@@ -1,4 +1,4 @@
-import {PI} from './math';
+import {PI, mix} from './math';
 const {floor, max, min, pow} = Math;
 export const spectra = [
   '255,42,165',
@@ -28,6 +28,27 @@ export function bloom(g, x, y, r, rgb, power = 1) {
   }
   g.fillStyle = grad;
   g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+export function streak(g, ax, ay, bx, by, w, glow, power, color) {
+  g.strokeStyle = 'rgb(' + color + ')';
+  g.beginPath();
+  g.moveTo(ax, ay);
+  g.lineTo(bx, by);
+  g.lineWidth = w * 6;
+  g.globalAlpha = glow * 0.105;
+  g.stroke();
+  g.lineWidth = w;
+  g.globalAlpha = glow * 0.92;
+  g.stroke();
+  if (power > 0.55) {
+    g.beginPath();
+    g.moveTo(mix(ax, bx, 0.42), mix(ay, by, 0.42));
+    g.lineTo(bx, by);
+    g.strokeStyle = '#eafaff';
+    g.lineWidth = w * 0.52;
+    g.globalAlpha = glow * 0.9;
+    g.stroke();
+  }
 }
 export function lens(g, x, y, size, color, alpha = 1, angle = 0) {
   g.save();

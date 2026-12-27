@@ -1,8 +1,12 @@
-import {clamp, PI, TAU} from './math';
+import {clamp, PI, TAU, ramp} from './math';
+import createPortraits, {loadPortraits, stageWidth} from './portraits';
+import {planet, orbitSpeed} from './orbits';
+import {bandTunnel} from './tunnel';
+import {drawArrival, duration} from './arrival';
 import {backdrop, bloom, lens, surface} from './light';
 
 const {sin, cos, sqrt, abs} = Math;
-const tilt = 0.235;
+const {tilt} = planet;
 const violet = '148,82,255';
 const pink = '255,39,160';
 const cyan = '64,191,255';
@@ -78,7 +82,7 @@ function makeParticles(n) {
       r,
       height,
       angle: Math.random() * TAU,
-      speed: 0.145 / r ** 1.5,
+      speed: orbitSpeed(r),
       size: 0.002 + sparkle * 0.007,
       alpha: 0.15 + sparkle * 0.82,
       color: Math.random() < 0.25 ? dust[6] : dust[Math.floor(Math.random() * 6)],
@@ -119,15 +123,15 @@ function drawRings(g, stars, time, front) {
   g.restore();
 }
 
-function drawPlanet(g, planet, rings, time) {
+function drawPlanet(g, disc, rings, time) {
   g.save();
-  g.rotate(-0.49);
+  g.rotate(planet.angle);
   g.globalCompositeOperation = 'lighter';
   bloom(g, -0.65, -0.8, 1.52, pink, 0.41);
   bloom(g, 0.87, 0.31, 1.76, '66,72,255', 0.4);
   drawRings(g, rings, time, false);
   g.globalCompositeOperation = 'source-over';
-  g.drawImage(planet, -1, -1, 2, 2);
+  g.drawImage(disc, -1, -1, 2, 2);
   g.globalCompositeOperation = 'lighter';
   // Points on the surface disappear over the horizon.
   for (let i = 0; i < 5100; i++) {
@@ -189,6 +193,9 @@ function makeTitle() {
     grains.push({
       x,
       y,
+      heat: 0,
+      offsetX: 0,
+      offsetY: 0,
       delay: Math.random() * 0.32 + x * 0.3,
       dx: (Math.random() - 0.35) * 0.45,
       dy: (Math.random() - 0.5) * 4,
@@ -199,27 +206,46 @@ function makeTitle() {
   return grains;
 }
 
-function drawTitle(g, box, grains, time) {
+function drawTitle(g, box, grains, time, formation, pointer, dt) {
   g.save();
   g.translate(box.x, box.y);
   g.globalCompositeOperation = 'lighter';
   const size = Math.max(0.96, box.width / 450);
+  const range = box.height * 1.28;
+  const cooling = Math.exp(-dt * 4.6);
+  const follow = 1 - Math.exp(-dt * 13);
   for (const p of grains) {
-    const t = clamp((time - p.delay) / 0.93);
+    const t = clamp((formation - p.delay) / 0.93);
+    const dx = p.x * box.width - pointer.x,
+      dy = p.y * box.height - pointer.y;
+    const d2 = (dx * dx + dy * dy) / (range * range);
+    const heat = d2 < 1 ? (1 - d2) ** 2 : 0;
+    p.heat = Math.max(heat, p.heat * cooling);
+    const wave = heat ? sin(time * 5.2 - 8 * sqrt(d2) + p.light * TAU) : 0;
+    const strength = heat * (0.12 + 0.68 * wave);
+    p.offsetX += ((dx - dy * 0.7) * strength - p.offsetX) * follow;
+    p.offsetY += ((dy + dx * 0.7) * strength - p.offsetY) * follow;
     const scatter = (1 - t) ** 3 + p.drift * (0.14 + 0.11 * sin(time + p.light * 40));
     const x = (p.x + scatter * p.dx) * box.width;
     const y = (p.y + scatter * p.dy) * box.height;
     g.globalAlpha = clamp(t * 3) * (0.6 + 0.4 * p.light);
-    g.fillStyle = p.drift
-      ? dust[Math.floor(p.light * 7)]
-      : p.y < 0.57
-        ? '#ffffff'
-        : p.x < 0.5
-          ? '#ffd4ff'
-          : '#b8e6ff';
-    g.fillRect(x, y, size, size);
+    g.fillStyle =
+      p.heat > 0.12 || p.drift
+        ? dust[Math.floor(p.light * 7)]
+        : p.y < 0.57
+          ? '#ffffff'
+          : p.x < 0.5
+            ? '#ffd4ff'
+            : '#b8e6ff';
+    g.fillRect(x + p.offsetX, y + p.offsetY, size, size);
   }
-  if (time > 1) {
+  if (pointer.x >= 0) {
+    const color = pointer.x < box.width * 0.5 ? pink : cyan;
+    g.globalAlpha = 1;
+    bloom(g, pointer.x, pointer.y, range * 1.15, color, 0.52);
+    lens(g, pointer.x, pointer.y, range * 0.52, color, 0.69, 0);
+  }
+  if (formation > 1) {
     lens(
       g,
       box.width * 0.24,
@@ -242,17 +268,26 @@ function drawTitle(g, box, grains, time) {
   g.restore();
 }
 
-export default function createBandScene(root) {
+export default function createBandScene(root, flight) {
   const canvas = root.querySelector('.band-sky');
   const ctx = canvas.getContext('2d', {alpha: false});
-  const planet = planetSurface();
+  const disc = planetSurface();
   const rings = makeParticles(window.matchMedia('(pointer:coarse)').matches ? 6800 : 14500);
   const grains = makeTitle();
   const heading = root.querySelector('h1');
-  const orb = root.querySelector('.band-planet');
+  const art = root.querySelector('.band-art');
+  const pointer = {x: -1000, y: -1000};
+  const titlePointer = {x: -1000, y: -1000};
+  const controller = new AbortController();
+  let portraits;
+  let tunnel = flight;
+  let morphTime = flight ? 0 : duration;
+  let departing = null;
+  const delay = 0.58;
+
   let sky,
     titleBox,
-    sphere,
+    stage,
     width,
     height,
     frame = 0,
@@ -260,15 +295,38 @@ export default function createBandScene(root) {
     time = 0,
     paused = false;
 
-  function paint() {
+  function paint(dt = 0) {
+    // Run only the assembly clock backwards. Orbits and springs remain
+    // live while the portrait breaks into individual streams of light.
+    const formation =
+      morphTime === duration ? time : Math.min(time, Math.max(0, morphTime - delay));
     ctx.drawImage(sky, 0, 0, width, height);
     ctx.save();
-    ctx.translate(sphere.x + sphere.width / 2, sphere.y + sphere.height / 2);
-    const radius = sphere.width / 2;
+    ctx.translate(stage.x, stage.y);
+    const scale = stage.width / stageWidth;
+    ctx.scale(scale, scale);
+    ctx.save();
+    const fallback = portraits === null;
+    ctx.translate(planet.x, fallback ? 187 : planet.y);
+    const radius = fallback ? 146 : planet.radius;
     ctx.scale(radius, radius);
-    drawPlanet(ctx, planet, rings, time);
+    drawPlanet(ctx, disc, rings, time);
     ctx.restore();
-    drawTitle(ctx, titleBox, grains, time);
+    if (portraits) portraits.draw(ctx, time, pointer, formation);
+    ctx.restore();
+    drawTitle(ctx, titleBox, grains, time, formation, titlePointer, dt);
+    if (tunnel && morphTime < duration) {
+      root.style.setProperty('--bio-opacity', ramp(morphTime, 0.82, 1.56));
+      drawArrival(
+        ctx,
+        tunnel,
+        {width, height, stage, titleBox, grains, rings, portraits},
+        morphTime,
+        time
+      );
+    } else if (root.style.getPropertyValue('--bio-opacity')) {
+      root.style.removeProperty('--bio-opacity');
+    }
   }
   function layout() {
     const bounds = root.getBoundingClientRect();
@@ -280,7 +338,7 @@ export default function createBandScene(root) {
       return {x: b.x - bounds.x, y: b.y - bounds.y, width: b.width, height: b.height};
     };
     titleBox = box(heading);
-    sphere = box(orb);
+    stage = box(art);
     const dpr = Math.min(2, window.devicePixelRatio || 1, sqrt(3600000 / (width * height)));
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
@@ -289,32 +347,102 @@ export default function createBandScene(root) {
     paint();
   }
   function tick(now) {
-    if (previous) time += Math.min(0.08, (now - previous) / 1000);
+    const dt = previous ? clamp((now - previous) / 1000, 0, 0.08) : 0;
     previous = now;
-    if (sky) paint();
+    if (!paused) time += dt;
+    morphTime = clamp(morphTime + (departing ? -dt : dt), 0, duration);
+    if (sky) paint(dt);
+    if (departing && morphTime === 0) {
+      departing(tunnel);
+      return;
+    }
     frame = requestAnimationFrame(tick);
   }
   function sync() {
     cancelAnimationFrame(frame);
     previous = 0;
-    if (!paused && !document.hidden) frame = requestAnimationFrame(tick);
+    if ((!paused || departing) && !document.hidden) frame = requestAnimationFrame(tick);
   }
   const resize = new ResizeObserver(layout);
   resize.observe(root);
   resize.observe(heading);
-  resize.observe(orb);
+  resize.observe(art);
+  function bindPointer(element, position, virtualWidth) {
+    function point(event) {
+      if (paused || departing) return;
+      const bounds = element.getBoundingClientRect();
+      const scale = virtualWidth ? virtualWidth / bounds.width : 1;
+      position.x = (event.clientX - bounds.left) * scale;
+      position.y = (event.clientY - bounds.top) * scale;
+    }
+    function leave() {
+      position.x = position.y = -1000;
+    }
+    const options = {signal: controller.signal};
+    element.addEventListener('pointermove', point, options);
+    element.addEventListener('pointerdown', point, options);
+    element.addEventListener(
+      'pointerup',
+      (e) => {
+        if (e.pointerType !== 'mouse') leave();
+      },
+      options
+    );
+    element.addEventListener('pointerleave', leave, options);
+    element.addEventListener('pointercancel', leave, options);
+    return leave;
+  }
+  const clearFace = bindPointer(art, pointer, stageWidth);
+  const clearTitle = bindPointer(heading, titlePointer);
+  function leave() {
+    clearFace();
+    clearTitle();
+  }
+
+  // This small, single-channel asset is used only by the bio. Without it
+  // the original planet scene and the complete text remain available.
+  loadPortraits().then((weights) => {
+    if (controller.signal.aborted) return;
+    try {
+      portraits = weights ? createPortraits(weights) : null;
+    } catch {
+      portraits = null;
+    }
+    if (sky) paint();
+  });
+
   layout();
   document.addEventListener('visibilitychange', sync);
   return {
     setPaused(value) {
       paused = value;
-      if (paused && time < 1.6) {
-        time = 1.6;
+      if (paused) leave();
+      if (paused && !departing) {
+        morphTime = duration;
+        time = Math.max(time, duration);
         if (sky) paint();
       }
       sync();
     },
+    setDeparture(done) {
+      if (!done && !departing) return;
+      departing = done;
+      leave();
+      if (done) {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          done(null);
+          return;
+        }
+        // Direct links and resizes need a projection at the current viewport.
+        const h = Math.min(height, window.innerHeight);
+        if (!tunnel || tunnel.width !== width || tunnel.height !== h) {
+          tunnel = bandTunnel(width, h, tunnel?.stars);
+        }
+      }
+      sync();
+    },
     destroy() {
+      controller.abort();
       resize.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', sync);

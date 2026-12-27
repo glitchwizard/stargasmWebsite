@@ -2,7 +2,7 @@ import React, {useLayoutEffect, useRef, useState} from 'react';
 import createBandScene from './bandScene';
 import './Band.css';
 
-export default function Band() {
+export default function Band({flight, children, leaving, onReturn}) {
   const page = useRef(null);
   const scene = useRef(null);
   const [paused, setPaused] = useState(
@@ -13,21 +13,30 @@ export default function Band() {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onChange = () => setPaused(media.matches);
     media.addEventListener('change', onChange);
-    scene.current = createBandScene(page.current);
+    scene.current = createBandScene(page.current, flight);
     return () => {
       scene.current.destroy();
       media.removeEventListener('change', onChange);
     };
-  }, []);
+  }, [flight]);
 
   useLayoutEffect(() => {
     scene.current.setPaused(paused);
   }, [paused]);
 
+  useLayoutEffect(() => {
+    scene.current.setDeparture(leaving ? onReturn : null);
+  }, [leaving, onReturn]);
+
   return (
     <main className="band-page" ref={page}>
+      {children}
       <canvas className="band-sky" aria-hidden="true" />
-      <div className="band-planet" aria-hidden="true" />
+      <div
+        className="band-art"
+        role="img"
+        aria-label="Particle portraits of the two members of Stargasm beneath a ringed planet"
+      />
       <article className="band-story">
         <div className="band-label">
           <svg

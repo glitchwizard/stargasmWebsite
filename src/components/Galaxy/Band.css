@@ -19,16 +19,19 @@
   pointer-events: none;
   z-index: -1;
 }
-/* Give the canvas a layout box for the planet, so its rings can extend
-   beyond the sphere and still respond to the height of the biography. */
-.band-planet {
+.band-art {
   position: absolute;
-  width: min(34vw, 63svh);
-  aspect-ratio: 1;
-  left: 75%;
-  top: 50%;
+  width: min(53vw, 110svh);
+  aspect-ratio: 460 / 374;
+  left: 74%;
+  top: 49%;
   transform: translate(-50%, -50%);
-  pointer-events: none;
+  touch-action: pan-y;
+}
+.band-page .return-to-galaxy,
+.band-motion,
+.band-story {
+  opacity: var(--bio-opacity, 1);
 }
 .band-story {
   margin: 0 0 0 8%;
@@ -106,13 +109,13 @@
     flex-direction: column;
     justify-content: center;
   }
-  .band-planet {
+  .band-art {
     position: relative;
     transform: none;
     left: auto;
     top: auto;
-    width: clamp(180px, 49vw, 345px);
-    margin: clamp(48px, 6svh, 90px) 0 clamp(35px, 6vw, 62px);
+    width: min(100%, 610px);
+    margin: clamp(12px, 2svh, 30px) 0 8px;
   }
   .band-story {
     width: min(84%, 555px);

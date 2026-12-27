@@ -1,8 +1,9 @@
+import {handoff, tunnelStars, projectTunnel, bandTunnel} from './tunnel';
 import createDisk, {fixed} from './disk';
-import {PI, TAU, clamp, mix} from './math';
+import {PI, TAU, clamp, mix, ramp} from './math';
 import mapGrid from './mapGrid';
 import {markDeparture, takeReturnStar} from './navigation';
-import {bloom, lens, spectra, lightLayer, splat, expose, backdrop} from './light';
+import {bloom, lens, streak, spectra, lightLayer, splat, expose, backdrop} from './light';
 
 const {abs, sin, cos, sqrt, hypot, exp, pow, floor, min, max} = Math;
 const viewKey = 'stargasm.galaxy.view';
@@ -17,7 +18,7 @@ function previousView() {
   }
 }
 
-export default function createGalaxy(root, destinations, select, visitBand) {
+export default function createGalaxy(root, destinations, select, returnFlight) {
   const listeners = [];
   function listen(target, event, callback, options) {
     target.addEventListener(event, callback, options);
@@ -495,10 +496,6 @@ export default function createGalaxy(root, destinations, select, visitBand) {
   // arms a return, so reloads and canceled flights start on the ordinary map.
   const jumpMs = 1850;
   let jump = null;
-  function ramp(t, a, b) {
-    const u = clamp((t - a) / (b - a));
-    return u * u * (3 - 2 * u);
-  }
   function endFlight() {
     jump = null;
     root.inert = false;
@@ -509,7 +506,6 @@ export default function createGalaxy(root, destinations, select, visitBand) {
 
   function cancelJump() {
     endFlight();
-    if (active?.destination.bio) clear();
     if (!panel.hidden) $('.watch')?.focus({preventScroll: true});
     redraw();
   }
@@ -520,24 +516,10 @@ export default function createGalaxy(root, destinations, select, visitBand) {
     return true;
   }
 
-  function startFlight(star, arrive) {
+  function startFlight(star, arrive, flight) {
     const returning = !arrive;
-    // Independent 3D positions, so starting a flight never changes an orbit.
-    const stars = Array.from({length: width < 600 ? 1050 : 1800}, () => {
-      const a = Math.random() * TAU,
-        r = 0.028 + 0.58 * Math.random() ** 1.7;
-      const blue = sin(3 * a + 2.2 * r) + 0.85 * Math.random() > 0.15;
-      const tint = blue
-        ? ['61,98,255', '39,188,255', '145,242,255']
-        : ['106,55,255', '195,67,251', '255,72,197'];
-      return {
-        x: cos(a) * r,
-        y: sin(a) * r,
-        z: Math.random(),
-        power: Math.random() ** 3,
-        color: tint[floor(Math.random() * 3)],
-      };
-    });
+    const stars = flight?.stars || tunnelStars(width);
+    const startDepth = flight ? handoff : 1;
     hand.in = false;
     jump = {
       star,
@@ -545,7 +527,8 @@ export default function createGalaxy(root, destinations, select, visitBand) {
       returning,
       stars,
       start: performance.now(),
-      t: returning ? 1 : 0,
+      startDepth,
+      t: returning ? startDepth : 0,
       x: returning ? width / 2 : star.tx,
       y: returning ? height / 2 : star.ty,
     };
@@ -558,12 +541,21 @@ export default function createGalaxy(root, destinations, select, visitBand) {
     if (!jump) return;
     const progress = clamp((now - jump.start) / jumpMs);
     const {star, returning, arrive} = jump;
-    jump.t = returning ? 1 - progress : progress;
+    jump.t = returning ? Math.max(0, jump.startDepth - progress) : progress;
     jump.x = width / 2;
     jump.y = height / 2;
     if (returning) {
       if (jump.t < 0.15) root.style.setProperty('--arrival', 1 - ramp(jump.t, 0, 0.15));
-      if (progress === 1) endFlight();
+      if (jump.t === 0) endFlight();
+    } else if (star.destination.bio && progress >= handoff) {
+      // Hand off while the tunnel is still fully lit. Project at precisely
+      // the same depth on both canvases, even if the last frame ran late.
+      const flight = bandTunnel(width, height, jump.stars);
+      markDeparture(star.destination.name);
+      remember();
+      jump = null;
+      arrive(flight);
+      return true;
     } else if (progress === 1) {
       markDeparture(star.destination.name);
       jump = null;
@@ -593,8 +585,6 @@ export default function createGalaxy(root, destinations, select, visitBand) {
     const drive = ramp(t, 0.06, 0.48),
       arrival = ramp(t, 0.8, 1);
     const light = ramp(t, 0.035, 0.24) * (1 - arrival);
-    const travel = 4.6 * t * t,
-      shutter = 0.007 + 0.32 * drive;
     g.save();
     g.globalCompositeOperation = 'source-over';
     g.fillStyle = 'rgba(2,1,15,' + ramp(t, 0.08, 0.42) + ')';
@@ -603,40 +593,7 @@ export default function createGalaxy(root, destinations, select, visitBand) {
     g.globalCompositeOperation = 'lighter';
     bloom(g, 0, 0, unit * 0.7, '39,28,188', 0.62 * light);
     bloom(g, 0, 0, unit * 0.34, '48,134,255', 0.58 * light);
-    // Project each star at the front and back of a virtual shutter
-    // interval. Nearby particles form longer streaks and overtake us.
-    for (const s of stars) {
-      const z = 0.018 + ((s.z + 6 - travel) % 1);
-      const head = unit / z,
-        tail = unit / (z + shutter);
-      const ax = s.x * tail,
-        ay = s.y * tail;
-      if (ax + x < 0 || ax + x > width || ay + y < 0 || ay + y > height) continue;
-      const bx = s.x * head,
-        by = s.y * head;
-      const glow = light * (1 - ramp(z, 0.75, 1)) * (0.18 + 0.82 * s.power);
-      if (glow < 0.01) continue;
-      const w = scale * (0.4 + s.power * 1.65) * min(2, 0.65 + 0.2 / z);
-      g.strokeStyle = 'rgb(' + s.color + ')';
-      g.beginPath();
-      g.moveTo(ax, ay);
-      g.lineTo(bx, by);
-      g.lineWidth = w * 6;
-      g.globalAlpha = glow * 0.105;
-      g.stroke();
-      g.lineWidth = w;
-      g.globalAlpha = glow * 0.92;
-      g.stroke();
-      if (s.power > 0.55) {
-        g.beginPath();
-        g.moveTo(mix(ax, bx, 0.42), mix(ay, by, 0.42));
-        g.lineTo(bx, by);
-        g.strokeStyle = '#eafaff';
-        g.lineWidth = w * 0.52;
-        g.globalAlpha = glow * 0.9;
-        g.stroke();
-      }
-    }
+    projectTunnel(stars, width, height, x, y, t, (...ray) => streak(g, ...ray));
     g.globalAlpha = 1;
     const flare = ramp(t, 0.04, 0.21) * (1 - ramp(t, 0.21, 0.47)) + 0.9 * arrival;
     bloom(g, 0, 0, unit * (0.095 + 0.18 * flare), jump.star.rgb, 0.98);
@@ -765,11 +722,7 @@ export default function createGalaxy(root, destinations, select, visitBand) {
       stopGlide();
       root.classList.add('exploring');
       focusOn(w);
-      if (w.destination.bio) {
-        if (!fly(visitBand)) visitBand();
-      } else {
-        select({destination: w.destination, keyboard});
-      }
+      select({destination: w.destination, keyboard});
     }
     if (paused) draw(0);
   }
@@ -1100,12 +1053,12 @@ export default function createGalaxy(root, destinations, select, visitBand) {
       // Returning with browser Back still keeps the view in cached pages.
     }
   }
-  function flyBack() {
-    const name = takeReturnStar();
+  function flyBack(flight) {
+    const name = takeReturnStar() || (flight && 'The band');
     const star = worlds.find((w) => w.destination.name === name);
     if (!star || media.matches) return;
     holdHover = true;
-    startFlight(star);
+    startFlight(star, undefined, flight);
   }
 
   function resume() {
@@ -1155,7 +1108,7 @@ export default function createGalaxy(root, destinations, select, visitBand) {
     camera.zoom = camera.target = clamp(saved.zoom, limits.far, limits.near);
   }
   layout();
-  flyBack();
+  flyBack(returnFlight);
   if (jump) draw(0);
   sync();
 

@@ -7,7 +7,7 @@ import createBandScene from './bandScene';
 jest.mock('./bandScene');
 
 it('keeps the bio readable with motion off and releases the scene when leaving', () => {
-  const scene = {setPaused: jest.fn(), destroy: jest.fn()};
+  const scene = {setDeparture: jest.fn(), setPaused: jest.fn(), destroy: jest.fn()};
   createBandScene.mockReturnValue(scene);
   window.matchMedia = () => Object.assign(new EventTarget(), {matches: true});
   const host = document.body.appendChild(document.createElement('div'));

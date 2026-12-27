@@ -4,6 +4,9 @@ import {act} from 'react-dom/test-utils';
 import Galaxy from './Galaxy';
 import createDisk from './disk';
 import {markDeparture} from './navigation';
+import {loadPortraits} from './portraits';
+
+jest.mock('./portraits', () => ({loadPortraits: jest.fn()}));
 
 let container;
 let reduced;
@@ -143,24 +146,39 @@ function finishFlight() {
   });
 }
 
-it('launches directly from The band and cancels without leaving a card or a return trip', () => {
-  ReactDOM.render(<Galaxy />, container);
-  clickButton(get('[aria-label="The band"]'));
-  expect(get('.jumping')).toBeTruthy();
+it('previews The band, zooms to its card, and only flies on Meet the band', () => {
+  const land = jest.fn();
+  ReactDOM.render(<Galaxy onBand={land} />, container);
+  const star = get('[aria-label="The band"]');
+  star.dispatchEvent(new MouseEvent('pointerenter'));
+  expect(get('.active .star-name').textContent).toBe('The band');
   expect(get('.details').hidden).toBe(true);
-  escape();
+  clickButton(star);
   expect(get('.jumping')).toBeNull();
-  expect(get('.exploring')).toBeNull();
-  expect(get('.details').hidden).toBe(true);
+  expect(get('.details h2').textContent).toBe('Stargasm');
+  expect(star.getAttribute('aria-expanded')).toBe('true');
+  const link = get('.watch');
+  expect(link.textContent).toBe('Meet the band');
+  expect(link.getAttribute('href')).toBe('/galaxy/band');
+  clickButton(link);
+  expect(loadPortraits).toHaveBeenCalled();
+  expect(get('.jumping')).toBeTruthy();
+  escape();
+  expect(document.activeElement).toBe(link);
+  expect(get('.jumping')).toBeNull();
+  expect(land).not.toHaveBeenCalled();
   expect(window.history.state?.returnStar).toBeUndefined();
+  escape();
+  expect(get('.details').hidden).toBe(true);
+  expect(document.activeElement).toBe(star);
 });
 
 it.each(['Live', 'Music', 'The band'])(
   'reverses the trip from %s once when restoring a cached galaxy',
   (name) => {
-    ReactDOM.render(<Galaxy />, container);
+    ReactDOM.render(<Galaxy onBand={jest.fn()} />, container);
     clickButton(get('[aria-label="' + name + '"]'));
-    if (name !== 'The band') clickButton(get('.watch'));
+    clickButton(get('.watch'));
     markDeparture(name);
     resumeMap();
     expect(get('.jumping')).toBeNull();
@@ -198,3 +216,15 @@ it.each(['band', 'live'])(
     expect(get('[aria-label="Resume motion"]')).toBeTruthy();
   }
 );
+
+it('hands the live tunnel to the biography only when the jump completes', () => {
+  const land = jest.fn();
+  ReactDOM.render(<Galaxy onBand={land} />, container);
+  clickButton(get('[aria-label="The band"]'));
+  clickButton(get('.watch'));
+  expect(land).not.toHaveBeenCalled();
+  finishFlight();
+  expect(land).toHaveBeenCalledTimes(1);
+  expect(land.mock.calls[0][0].stars.length).toBeGreaterThan(0);
+  expect(window.history.state.returnStar).toBe('The band');
+});

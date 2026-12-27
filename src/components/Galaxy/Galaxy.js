@@ -1,14 +1,18 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import logo from '../../assets/2018-02-18---Stargasm-logo2_02.png';
 import createGalaxy from './createGalaxy';
+import {bandColor} from './tunnel';
+import {loadPortraits} from './portraits';
 import './Galaxy.css';
 
 const destinations = [
   {
     name: 'The band',
     tone: '#ff92de',
-    rgb: '255,24,166',
+    rgb: bandColor,
     light: '255,176,223',
+    title: 'Stargasm',
+    text: 'One foot in the rehearsal room, the other somewhere past Saturn.',
     bio: true,
   },
   {
@@ -42,7 +46,7 @@ const destinations = [
 
 const homepage = '/?from=galaxy';
 
-export default function Galaxy() {
+export default function Galaxy({onBand, returnFlight}) {
   const root = useRef(null);
   const engine = useRef(null);
   const close = useRef(null);
@@ -52,15 +56,13 @@ export default function Galaxy() {
   // React owns the controls and the card. The canvas positions the stars
   // and their hit targets every frame without re-rendering the page.
   useLayoutEffect(() => {
-    const galaxy = createGalaxy(root.current, destinations, setSelection, () => {
-      window.location.assign('/galaxy/band');
-    });
+    const galaxy = createGalaxy(root.current, destinations, setSelection, returnFlight);
     engine.current = galaxy;
     return () => {
       galaxy.destroy();
       engine.current = null;
     };
-  }, []);
+  }, [returnFlight]);
 
   useLayoutEffect(() => {
     if (!selection) return;
@@ -73,7 +75,11 @@ export default function Galaxy() {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return;
     const href = event.currentTarget.href;
-    if (engine.current.fly(() => window.location.assign(href))) event.preventDefault();
+    if (selected.bio && !onBand) return;
+    if (selected.bio) loadPortraits();
+    if (engine.current.fly(selected.bio ? onBand : () => window.location.assign(href))) {
+      event.preventDefault();
+    }
   }
 
   return (
@@ -118,8 +124,8 @@ export default function Galaxy() {
             className="planet"
             type="button"
             aria-label={d.name}
-            aria-expanded={d.bio ? undefined : selected === d}
-            aria-controls={d.bio ? undefined : 'sg-data'}
+            aria-expanded={selected === d}
+            aria-controls="sg-data"
           >
             <span className="star-name" aria-hidden="true" style={{'--tone': d.tone}}>
               {d.name}
@@ -194,9 +200,9 @@ export default function Galaxy() {
               />
             )}
             <p>{selected.text}</p>
-            {selected.session && (
-              <a className="watch" href={homepage} onClick={depart}>
-                Watch the session
+            {(selected.session || selected.bio) && (
+              <a className="watch" href={selected.bio ? '/galaxy/band' : homepage} onClick={depart}>
+                {selected.bio ? 'Meet the band' : 'Watch the session'}
               </a>
             )}
           </>

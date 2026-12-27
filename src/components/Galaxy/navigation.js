@@ -18,7 +18,10 @@ export function takeReturnStar() {
 
 export function returnToGalaxy() {
   const {location, history} = window;
-  if (document.referrer === location.origin + '/galaxy' && history.length > 1) {
+  if (
+    (history.state?.fromMap || document.referrer === location.origin + '/galaxy') &&
+    history.length > 1
+  ) {
     history.back();
     return;
   }
