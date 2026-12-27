@@ -12,3 +12,30 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New",
     monospace;
 }
+
+.page-loading {
+  position: fixed;
+  inset: 0;
+  background: #03030d;
+}
+
+.return-to-galaxy {
+  position: fixed;
+  z-index: 3;
+  top: max(14px, env(safe-area-inset-top));
+  cursor: pointer;
+  left: max(16px, env(safe-area-inset-left));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #ccc7fa57;
+  background: #0f1025bc;
+  color: white;
+}
+
+.return-to-galaxy:hover,
+.return-to-galaxy:focus-visible {
+  background: #362663;
+}
