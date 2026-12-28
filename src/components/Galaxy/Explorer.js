@@ -1,10 +1,11 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import Band from './Band';
 import Galaxy from './Galaxy';
+import {pageFor} from './navigation';
 import ReturnToGalaxy from './ReturnToGalaxy';
 
 function currentPage() {
-  return {band: /^\/galaxy\/band\/?$/.test(window.location.pathname)};
+  return {band: pageFor(window.location) === 'band'};
 }
 
 function startReturn(page) {
@@ -34,7 +35,7 @@ export default function Explorer() {
       window.history.back();
     } else {
       // A direct link has no previous map in this document.
-      window.history.replaceState({}, '', '/galaxy');
+      window.history.replaceState({}, '', '/');
       setPage(startReturn);
     }
   }

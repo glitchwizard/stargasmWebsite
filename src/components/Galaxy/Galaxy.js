@@ -44,7 +44,7 @@ const destinations = [
   },
 ];
 
-const homepage = '/?from=galaxy';
+const sessionPage = '/?from=galaxy';
 
 export default function Galaxy({onBand, returnFlight}) {
   const root = useRef(null);
@@ -201,7 +201,11 @@ export default function Galaxy({onBand, returnFlight}) {
             )}
             <p>{selected.text}</p>
             {(selected.session || selected.bio) && (
-              <a className="watch" href={selected.bio ? '/galaxy/band' : homepage} onClick={depart}>
+              <a
+                className="watch"
+                href={selected.bio ? '/galaxy/band' : sessionPage}
+                onClick={depart}
+              >
                 {selected.bio ? 'Meet the band' : 'Watch the session'}
               </a>
             )}

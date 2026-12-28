@@ -92,7 +92,7 @@ it.each(['Music', 'Live'])(
   }
 );
 
-it('allows reduced-motion visitors to go straight to the homepage', () => {
+it('allows reduced-motion visitors to go straight to the session', () => {
   reduced = true;
   ReactDOM.render(<Galaxy />, container);
   expect(get('[aria-label="Resume motion"]')).toBeTruthy();

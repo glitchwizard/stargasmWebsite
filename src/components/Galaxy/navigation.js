@@ -1,3 +1,13 @@
+// Keep shared /galaxy links working alongside the new homepage.
+export function pageFor({pathname, search}) {
+  if (pathname === '/') {
+    return new URLSearchParams(search).get('from') === 'galaxy' ? 'session' : 'map';
+  }
+  if (/^\/galaxy\/?$/.test(pathname)) return 'map';
+  if (/^\/galaxy\/band\/?$/.test(pathname)) return 'band';
+  return null;
+}
+
 // Keep the trip on the originating history entry. Normal visits to /galaxy
 // in the same tab should never inherit a previous flight.
 export function markDeparture(star) {
@@ -18,15 +28,16 @@ export function takeReturnStar() {
 
 export function returnToGalaxy() {
   const {location, history} = window;
+  const source = document.referrer && new URL(document.referrer);
   if (
-    (history.state?.fromMap || document.referrer === location.origin + '/galaxy') &&
+    source &&
+    source.origin === location.origin &&
+    pageFor(source) === 'map' &&
     history.length > 1
   ) {
     history.back();
     return;
   }
-  // A direct link has no previous map. Request a single arrival instead
-  // of sending Back to an unrelated page.
-  const band = /^\/galaxy\/band\/?$/.test(location.pathname);
-  location.replace(band ? '/galaxy#from-band' : '/galaxy#from-live');
+  // A shared session link may have no map in its history.
+  location.replace('/#from-live');
 }

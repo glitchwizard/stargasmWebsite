@@ -42,7 +42,7 @@ it.each(['Escape', 'Close', 'Back'])(
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     });
-    expect(window.location.pathname).toBe('/galaxy');
+    expect(window.location.pathname).toBe(action === 'Back' ? '/galaxy' : '/');
     expect(host.querySelector('article')).toBeTruthy();
     expect(createGalaxy).not.toHaveBeenCalled();
     const done = scene.setDeparture.mock.calls.slice(-1)[0][0];
