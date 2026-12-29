@@ -7,6 +7,8 @@ it.each([
   ['/galaxy/', 'map'],
   ['/galaxy/band', 'band'],
   ['/galaxy/band/', 'band'],
+  ['/galaxy/artwork', 'artwork'],
+  ['/galaxy/artwork/', 'artwork'],
   ['/?from=galaxy', 'session'],
   ['/?utm_source=poster&from=galaxy', 'session'],
 ])('opens %s on the %s page', (path, page) => {

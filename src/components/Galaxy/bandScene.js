@@ -1,7 +1,7 @@
 import {clamp, PI, TAU, ramp} from './math';
 import createPortraits, {loadPortraits, stageWidth} from './portraits';
 import {planet, orbitSpeed} from './orbits';
-import {bandTunnel} from './tunnel';
+import {captureTunnel} from './tunnel';
 import {drawArrival, duration} from './arrival';
 import {backdrop, bloom, lens, surface} from './light';
 
@@ -436,7 +436,7 @@ export default function createBandScene(root, flight) {
         // Direct links and resizes need a projection at the current viewport.
         const h = Math.min(height, window.innerHeight);
         if (!tunnel || tunnel.width !== width || tunnel.height !== h) {
-          tunnel = bandTunnel(width, h, tunnel?.stars);
+          tunnel = captureTunnel(width, h, tunnel?.stars);
         }
       }
       sync();

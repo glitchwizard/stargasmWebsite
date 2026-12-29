@@ -1,14 +1,14 @@
 import React, {useEffect} from 'react';
 import {returnToGalaxy} from './navigation';
 
-export default function ReturnToGalaxy({onClose = returnToGalaxy}) {
+export default function ReturnToGalaxy({onClose = returnToGalaxy, onEscape = onClose}) {
   useEffect(() => {
     function close(event) {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onEscape();
     }
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
-  }, [onClose]);
+  }, [onEscape]);
 
   return (
     <button

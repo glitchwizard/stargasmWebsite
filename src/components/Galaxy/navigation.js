@@ -5,6 +5,7 @@ export function pageFor({pathname, search}) {
   }
   if (/^\/galaxy\/?$/.test(pathname)) return 'map';
   if (/^\/galaxy\/band\/?$/.test(pathname)) return 'band';
+  if (/^\/galaxy\/artwork\/?$/.test(pathname)) return 'artwork';
   return null;
 }
 

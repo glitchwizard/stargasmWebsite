@@ -1,7 +1,7 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import logo from '../../assets/2018-02-18---Stargasm-logo2_02.png';
 import createGalaxy from './createGalaxy';
-import {bandColor} from './tunnel';
+import {bandColor, artworkColor} from './tunnel';
 import {loadPortraits} from './portraits';
 import './Galaxy.css';
 
@@ -13,7 +13,8 @@ const destinations = [
     light: '255,176,223',
     title: 'Stargasm',
     text: 'One foot in the rehearsal room, the other somewhere past Saturn.',
-    bio: true,
+    page: 'band',
+    action: 'Meet the band',
   },
   {
     name: 'Music',
@@ -22,7 +23,7 @@ const destinations = [
     light: '135,248,255',
     title: 'Day Dreamer',
     text: 'Hear Stargasm play “Day Dreamer” in a live session at Myna Bird.',
-    session: true,
+    action: 'Watch the session',
   },
   {
     name: 'Live',
@@ -31,22 +32,23 @@ const destinations = [
     light: '153,222,255',
     title: 'Live at Myna Bird',
     text: 'Watch Stargasm perform “Day Dreamer” live at Myna Bird.',
-    session: true,
+    action: 'Watch the session',
   },
   {
     name: 'Artwork',
     tone: '#e3abff',
-    rgb: '176,46,255',
+    rgb: artworkColor,
     light: '248,189,255',
-    title: 'The mark',
-    text: 'Hot pink brushstrokes, electric blue edges and a neon wordmark. The logo pulses 92 times a minute.',
-    art: true,
+    title: 'Art gallery',
+    text: 'Explore six works in orbit, including two takes on the Stargasm logo.',
+    page: 'artwork',
+    action: 'Enter gallery',
   },
 ];
 
 const sessionPage = '/?from=galaxy';
 
-export default function Galaxy({onBand, returnFlight}) {
+export default function Galaxy({onLand, returnFlight}) {
   const root = useRef(null);
   const engine = useRef(null);
   const close = useRef(null);
@@ -75,11 +77,12 @@ export default function Galaxy({onBand, returnFlight}) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return;
     const href = event.currentTarget.href;
-    if (selected.bio && !onBand) return;
-    if (selected.bio) loadPortraits();
-    if (engine.current.fly(selected.bio ? onBand : () => window.location.assign(href))) {
-      event.preventDefault();
-    }
+    if (selected.page && !onLand) return;
+    if (selected.page === 'band') loadPortraits();
+    const arrive = selected.page
+      ? (flight) => onLand(selected.page, flight)
+      : () => window.location.assign(href);
+    if (engine.current.fly(arrive)) event.preventDefault();
   }
 
   return (
@@ -192,7 +195,7 @@ export default function Galaxy({onBand, returnFlight}) {
           <>
             <div className="tag">{selected.name}</div>
             <h2>{selected.title}</h2>
-            {selected.art && (
+            {selected.page === 'artwork' && (
               <img
                 src={logo}
                 alt="Stargasm neon wordmark"
@@ -200,15 +203,13 @@ export default function Galaxy({onBand, returnFlight}) {
               />
             )}
             <p>{selected.text}</p>
-            {(selected.session || selected.bio) && (
-              <a
-                className="watch"
-                href={selected.bio ? '/galaxy/band' : sessionPage}
-                onClick={depart}
-              >
-                {selected.bio ? 'Meet the band' : 'Watch the session'}
-              </a>
-            )}
+            <a
+              className="watch"
+              href={selected.page ? '/galaxy/' + selected.page : sessionPage}
+              onClick={depart}
+            >
+              {selected.action}
+            </a>
           </>
         )}
       </section>

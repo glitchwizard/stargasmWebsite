@@ -9,7 +9,7 @@ const page = pageFor(window.location);
 
 // Keep the session player out of the galaxy homepage bundle.
 const Page =
-  page === 'map' || page === 'band'
+  page === 'map' || page === 'band' || page === 'artwork'
     ? lazy(() => import('./components/Galaxy/Explorer'))
     : lazy(() => import('./App'));
 
