@@ -1,117 +1,197 @@
-import {clamp, mix, PI, ramp, TAU} from './math';
-import {planet} from './orbits';
+import {clamp, mix, PI, ramp} from './math';
+import {planet, orbitSpeed} from './orbits';
 
 const {sin, cos} = Math;
 const c = cos(planet.angle),
   s = sin(planet.angle),
   flat = sin(planet.tilt);
 
-// Both ends of the stream meet the same projected ring. The far side
-// passes behind the sphere and brings each grain back to the right.
-function onRing(r, a) {
-  const x = r * cos(a),
-    y = r * flat * sin(a);
-  return {x: planet.x + x * c - y * s, y: planet.y + x * s + y * c};
-}
+// A step is the spacing between successive grains. The back half of the
+// ellipse covers exactly PI radians, so it sets the clock for the whole path.
+const halfRing = 64;
+// Allow the longer paths around the shoulders and across the gap enough
+// steps to stay within the ring's speed range away from the joins.
+const approach = 64,
+  crossing = 80,
+  departure = 88;
 
 function cubic(a, b, c, d, t) {
   const v = 1 - t;
   return v * v * v * a + 3 * t * v * (v * b + t * c) + t * t * t * d;
 }
 
-// Settle into two real, moving portrait samples along the way. The short
-// pauses keep the faces legible between the faster sweeps across the gap.
-export function orbitPosition(p, t, top) {
-  const {right, left, entry, exit, lane, radius} = p;
-  const rx = right.x + right.dx,
-    ry = top + right.y + right.dy;
-  const lx = left.x + left.dx,
-    ly = top + left.y + left.dy;
-  if (t < 0.2) {
-    const v = t / 0.2,
-      u = v + v * v * (1 - v);
-    return {
-      x: cubic(entry.x, entry.x + 24, 442 + lane * 12, rx, u),
-      y: cubic(entry.y, entry.y + 45, ry - 37, ry, u),
-    };
-  }
-  if (t < 0.28) return {x: rx, y: ry};
-  if (t < 0.52) {
-    const u = ramp(t, 0.28, 0.52);
-    const x = mix(rx, lx, u);
-    const gap = clamp(1 - ((x - planet.x) / 96) ** 2);
-    // A bundle of gently curving filaments narrows between the portraits.
-    const y = mix(ry, ly, u);
-    const bridge = 249 + lane * 15 - (x - planet.x) * 0.41 + sin(x * 0.033 + lane) * 8;
-    return {x, y: mix(y, bridge, gap * gap * 4 * u * (1 - u))};
-  }
-  if (t < 0.6) return {x: lx, y: ly};
-  if (t < 0.77) {
-    const v = (t - 0.6) / 0.17,
-      u = v * v * (2 - v);
-    return {
-      x: cubic(lx, 53 + lane * 7, exit.x - 27, exit.x, u),
-      y: cubic(ly, ly + 52, exit.y + 51, exit.y, u),
-    };
-  }
-  return onRing(radius, PI + ((t - 0.77) / 0.23) * PI);
+function onRing(radius, angle) {
+  const x = radius * cos(angle),
+    y = radius * flat * sin(angle);
+  return {x: planet.x + x * c - y * s, y: planet.y + x * s + y * c};
 }
 
-export function makeCurrent(particles) {
-  // Brighter sites catch more grains. Their positions track the springs
-  // and hover response, so the stream actually joins the moving features.
-  const sites = [[], []];
-  for (const p of particles) {
-    if (p.y < 223 && p.red + p.green + p.blue > 280) {
-      sites[p.x < planet.x ? 0 : 1].push(p);
-    }
+// Both faces have the same sampling grid but different silhouettes. Group
+// neighbouring scan lines when needed so each sample belongs to one path.
+function tracks(rows, count) {
+  const lines = Array.from({length: count}, () => []);
+  const keys = [...rows.keys()].sort((a, b) => a - b);
+  keys.forEach((key, i) => lines[Math.floor((i * count) / keys.length)].push(...rows.get(key)));
+  for (const line of lines) line.sort((a, b) => b.x - a.x);
+  return lines;
+}
+
+export function makeCurrent(sites) {
+  const faces = [new Map(), new Map()];
+  for (const site of sites) {
+    const rows = faces[site.face];
+    if (!rows.has(site.row)) rows.set(site.row, []);
+    rows.get(site.row).push(site);
   }
-  if (sites.some((list) => !list.length)) return [];
-  const sample = (list) => list[Math.floor(Math.random() * list.length)];
-  return Array.from({length: 5200}, (_, i) => {
+  const count = Math.min(faces[0].size, faces[1].size);
+  if (!count) return [];
+  const [left, right] = faces.map((rows) => tracks(rows, count));
+  return right.map((row, i) => {
     const lane = (i % 3) - 1 + (Math.random() + Math.random() - 1) * 0.44;
-    const radius = planet.radius * ([1.59, 1.82, 2.06][i % 3] + (Math.random() - 0.5) * 0.045);
+    const r = [1.595, 1.82, 2.06][i % 3] + (Math.random() - 0.5) * 0.045;
+    const radius = planet.radius * r;
+    const bridge = approach + row.length - 1;
+    const across = bridge + crossing;
+    const leave = across + left[i].length - 1;
+    const ring = leave + departure;
+    const length = ring + halfRing;
+    // A cubic's endpoint derivative is three times its handle. Match
+    // the projected tangent in both magnitude and direction at each join.
+    const handle = (radius * flat * PI) / (3 * halfRing);
+    const grains = Array.from({length}, (_, j) => {
+      // Keep a grain's relative brightness as it moves into a face.
+      // Only the brightest grains remain visible in the open stream.
+      const energy = Math.random();
+      return {
+        offset: j + 0.1 + Math.random() * 0.8,
+        light: 0.45 + energy ** 2 * 1.65,
+        glow: energy ** 38,
+      };
+    });
     return {
-      right: sample(sites[1]),
-      left: sample(sites[0]),
+      right: row,
+      left: left[i],
       lane,
       radius,
+      bridge,
+      across,
+      leave,
+      ring,
+      length,
+      grains,
       entry: onRing(radius, 0),
       exit: onRing(radius, PI),
-      phase: Math.random(),
-      speed: 1 / (11 + Math.random() * 6),
-      power: 0.22 + Math.random() ** 4,
+      hx: -s * handle,
+      hy: c * handle,
+      speed: (orbitSpeed(r) * halfRing) / PI,
     };
   });
 }
 
-export function drawCurrent(current, time, top, plot) {
-  for (const p of current) {
-    const t = (p.phase + time * p.speed) % 1;
-    const {x, y} = orbitPosition(p, t, top);
-    if (t >= 0.77 && (x - planet.x) ** 2 + (y - planet.y) ** 2 < planet.radius ** 2) continue;
-    const side = ramp(x, 177, 289);
-    const inFace =
-      ramp(t, 0.09, 0.2) * (1 - ramp(t, 0.28, 0.36)) +
-      ramp(t, 0.44, 0.52) * (1 - ramp(t, 0.6, 0.7));
-    const pulse = Math.max(0, cos(5 * TAU * (t - time * 0.074) + p.lane * 0.7)) ** 6;
-    // Keep the transfer leg visible across the dark gap without washing
-    // out the high-contrast features at either end.
-    const crossing = t > 0.28 && t < 0.52 ? clamp(1 - ((x - planet.x) / 68) ** 2) : 0;
-    const power =
-      p.power *
-      (0.76 + 1.02 * pulse) *
-      (1 - 0.83 * inFace) *
-      (t >= 0.77 ? 0.46 : 1 + 0.95 * crossing);
-    const red = (262 - 186 * side) * power;
-    const green = (74 + 121 * side) * power;
-    const blue = (201 + 59 * side) * power;
-    plot(x, y, red, green, blue);
-    if (p.power < 0.68 || inFace > 0.92) continue;
-    const prev = orbitPosition(p, (t + 1 - 0.047 * p.speed) % 1, top);
-    for (let j = 1; j <= 6; j++) {
-      const a = (7 - j) * 0.076;
-      plot(mix(x, prev.x, j / 6), mix(y, prev.y, j / 6), a * red, a * green, a * blue);
+// Samples describe the light field, not permanent particles. Each grain
+// moves through adjacent sites and inherits their color and hover displacement.
+function throughFace(row, offset, out) {
+  const i = Math.floor(offset),
+    f = offset - i;
+  const a = row[i],
+    b = row[i + 1];
+  out.x = mix(a.px, b.px, f);
+  out.y = mix(a.py, b.py, f);
+  out.red = mix(a.red, b.red, f);
+  out.green = mix(a.green, b.green, f);
+  out.blue = mix(a.blue, b.blue, f);
+  out.heat = mix(a.heat, b.heat, f);
+  out.bound = 1;
+}
+
+export function sampleCurrent(path, t, out) {
+  const {right, left, bridge, across, leave, ring, radius, entry, exit, hx, hy, lane} = path;
+  let site, distance;
+  if (t < approach) {
+    const u = t / approach;
+    site = right[0];
+    out.x = cubic(entry.x, entry.x + hx * approach, 442 + lane * 12, site.px, u);
+    out.y = cubic(entry.y, entry.y + hy * approach, site.py - 37, site.py, u);
+    distance = approach - t;
+  } else if (t < bridge) {
+    throughFace(right, t - approach, out);
+    return;
+  } else if (t < across) {
+    const u = (t - bridge) / crossing;
+    const a = right[right.length - 1],
+      b = left[0];
+    const x = mix(a.px, b.px, u);
+    const gap = clamp(1 - ((x - planet.x) / 96) ** 2);
+    const y = 249 + lane * 15 - (x - planet.x) * 0.41 + sin(x * 0.033 + lane) * 8;
+    out.x = x;
+    out.y = mix(mix(a.py, b.py, u), y, gap * gap * 4 * u * (1 - u));
+    site = u < 0.5 ? a : b;
+    distance = Math.min(t - bridge, across - t);
+  } else if (t < leave) {
+    throughFace(left, t - across, out);
+    return;
+  } else if (t < ring) {
+    const u = (t - leave) / departure;
+    site = left[left.length - 1];
+    out.x = cubic(site.px, 53 + lane * 7, exit.x + hx * departure, exit.x, u);
+    out.y = cubic(site.py, site.py + 52, exit.y + hy * departure, exit.y, u);
+    distance = t - leave;
+  } else {
+    const point = onRing(radius, PI + ((t - ring) * PI) / halfRing);
+    out.x = point.x;
+    out.y = point.y;
+    out.bound = 0;
+    return;
+  }
+  out.bound = 1 - ramp(distance, 0, 1);
+  if (out.bound > 0) {
+    out.red = site.red;
+    out.green = site.green;
+    out.blue = site.blue;
+    out.heat = site.heat;
+  }
+}
+
+export function drawCurrent(paths, time, plot) {
+  const point = {},
+    prev = {};
+  for (const path of paths) {
+    const travel = time * path.speed;
+    for (const grain of path.grains) {
+      const t = (grain.offset + travel) % path.length;
+      if (
+        grain.glow < 0.01 &&
+        (t < approach - 1 || (t > path.bridge + 1 && t < path.across - 1) || t > path.leave + 1)
+      )
+        continue;
+      sampleCurrent(path, t, point);
+      const {x, y, bound} = point;
+      if (bound > 0) {
+        const light = grain.light * (1 + 0.66 * point.heat);
+        plot(
+          x,
+          y,
+          bound * (point.red * light + point.heat * 22),
+          bound * (point.green * light + point.heat * 34),
+          bound * (point.blue * light + point.heat * 38)
+        );
+        if (bound === 1) continue;
+      }
+      const behind = t >= path.ring;
+      if (behind && (x - planet.x) ** 2 + (y - planet.y) ** 2 < planet.radius ** 2) continue;
+      const side = ramp(x, 177, 289);
+      const gap = t > path.bridge && t < path.across ? clamp(1 - ((x - planet.x) / 68) ** 2) : 0;
+      const power = (1 - bound) * grain.glow * (behind ? 0.44 : 1 + gap);
+      const red = (262 - 186 * side) * power,
+        green = (74 + 121 * side) * power,
+        blue = (201 + 59 * side) * power;
+      plot(x, y, red, green, blue);
+      if (grain.glow < 0.45) continue;
+      sampleCurrent(path, (t + path.length - 0.42 * path.speed) % path.length, prev);
+      for (let j = 1; j <= 6; j++) {
+        const a = (7 - j) * 0.066;
+        plot(mix(x, prev.x, j / 6), mix(y, prev.y, j / 6), a * red, a * green, a * blue);
+      }
     }
   }
 }

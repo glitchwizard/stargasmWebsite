@@ -22,9 +22,8 @@ export function loadPortraits() {
   return pending;
 }
 
-// Two 216 x 256 lattices of particle weights sampled from the band photo.
-// A zero cell is outside the silhouette. Each occupied cell gets an
-// independent position, shimmer phase and spring, in scene coordinates.
+// Two 216 x 256 lattices of light levels sampled from the band photo.
+// Occupied cells are moving sites that guide the grains flowing past.
 const cols = 216,
   rows = 256;
 export const stageWidth = 460;
@@ -40,7 +39,7 @@ const colors = ['255,75,195', '61,194,255'];
 function populate(weights) {
   if (weights.length !== cols * rows * 2 || !weights.some(Boolean))
     throw new Error('Invalid portrait data');
-  const particles = [];
+  const sites = [];
   const shade = surface(stageWidth, rows + 24);
   const g = shade.getContext('2d');
   g.fillStyle = '#040318';
@@ -64,21 +63,26 @@ function populate(weights) {
       ) / 255;
     const detail = clamp(contrast * 3.3);
     const loose = Math.random() < 0.085 + fringe * 0.33;
-    const scatter = loose ? Math.random() ** 2 * (4 + fringe * 14) : 0.34;
+    const scatter = loose ? Math.random() ** 2 * (1 + fringe * 6) : 0.34;
     const level = (0.032 + v ** 1.12) * (0.78 + Math.random() * 0.54) * (loose ? 0.92 : 1);
     const ice = clamp(0.05 + 0.92 * v ** 2);
     const phase = Math.random() * TAU;
     const flow = ringFlow(x, y + top);
     const freedom =
-      (1 - 0.69 * detail) * (loose ? 13 + Math.random() * 24 : 0.4 + Math.random() ** 4 * 4.3);
+      (1 - 0.69 * detail) * (loose ? 3 + Math.random() * 5 : 0.4 + Math.random() ** 4 * 2);
     const rate = orbitSpeed(1 + Math.min(flow.band, 6) * 0.08);
-    particles.push({
+    sites.push({
+      face,
+      // Sweep diagonally right to left, following the tilt of the rings.
+      row: row + Math.round((col - cols / 2) * 0.22),
+      px: 0,
+      py: 0,
       x: x + Math.cos(phase) * scatter,
       y: y + Math.sin(phase) * scatter,
       tx: flow.tx,
       ty: flow.ty,
       band: flow.band,
-      rate: rate * (loose ? 10 : 16) * (1 + Math.random() * 0.32),
+      rate,
       freedom,
       stiffness: loose ? 64 : 145,
       vx: 0,
@@ -92,7 +96,7 @@ function populate(weights) {
       dy: 0,
     });
   }
-  return {particles, shade};
+  return {sites, shade};
 }
 
 // Deposit a point into its nearest pixels with a bright core. Accumulation
@@ -119,14 +123,14 @@ function deposit(pixels, x, y, r, g, b) {
 }
 
 export default function createPortraits(weights) {
-  const {particles, shade} = populate(weights);
+  const {sites, shade} = populate(weights);
   const layer = surface(rasterWidth, rasterHeight);
   const ctx = layer.getContext('2d', {alpha: false});
   const image = ctx.createImageData(rasterWidth, rasterHeight);
   const pixels = image.data;
   const clear = new Uint32Array(pixels.buffer);
   let last = 0;
-  const current = makeCurrent(particles);
+  const current = makeCurrent(sites);
   const plot = (x, y, r, g, b) => deposit(pixels, x * step, y * step, r, g, b);
   function draw(g, time, pointer, formation) {
     const dt = clamp(time - last, 0, 0.07);
@@ -135,7 +139,7 @@ export default function createPortraits(weights) {
       drag = Math.exp(-dt * 11);
     const settling = 1 - clamp(formation / 1.15);
     clear.fill(0xff000000);
-    for (const p of particles) {
+    for (const p of sites) {
       const dx = p.x - pointer.x,
         dy = p.y + top - pointer.y;
       const dist2 = dx * dx + dy * dy;
@@ -144,7 +148,7 @@ export default function createPortraits(weights) {
       // A slow compression wave moves through adjacent orbits. The
       // short axis follows the foreshortening of the rings behind them.
       const angle = p.phase + time * p.rate;
-      const gather = 0.57 + 0.43 * Math.cos(p.band * 3.6 - time * 1.64 + p.phase * 0.21);
+      const gather = 0.57 + 0.43 * Math.cos(p.band * 3.6 - time * 0.32 + p.phase * 0.21);
       const orbit = gather * p.freedom;
       const along = orbit * Math.sin(angle);
       const across = -orbit * flat * Math.cos(angle);
@@ -159,33 +163,10 @@ export default function createPortraits(weights) {
       }
       followCurrent(p, sx, sy, dt, drag);
       const drift = settling ** 3 * (8 + 9 * p.phase);
-      const x = p.x + p.dx + (drift ? drift * Math.cos(p.phase) : 0);
-      const y = top + p.y + p.dy + (drift ? drift * Math.sin(p.phase) : 0);
-      const glint = 1 + 0.13 * Math.sin(p.phase * 11 + time * 2.5);
-      if (p.freedom > 8 && Math.abs(p.vx) + Math.abs(p.vy) > 8) {
-        for (let t = 1; t <= 5; t++) {
-          const a = (6 - t) * 0.055;
-          deposit(
-            pixels,
-            (x - t * p.vx * 0.022) * step,
-            (y - t * p.vy * 0.022) * step,
-            p.red * a,
-            p.green * a,
-            p.blue * a
-          );
-        }
-      }
-      const light = glint * (1 + 0.66 * p.heat);
-      deposit(
-        pixels,
-        x * step,
-        y * step,
-        p.red * light + p.heat * 22,
-        p.green * light + p.heat * 34,
-        p.blue * light + p.heat * 38
-      );
+      p.px = p.x + p.dx + (drift ? drift * Math.cos(p.phase) : 0);
+      p.py = top + p.y + p.dy + (drift ? drift * Math.sin(p.phase) : 0);
     }
-    drawCurrent(current, time, top, plot);
+    drawCurrent(current, time, plot);
     ctx.putImageData(image, 0, 0);
     g.save();
     g.globalAlpha = clamp(formation * 3);
@@ -197,10 +178,10 @@ export default function createPortraits(weights) {
       const color = colors[pointer.x < stageWidth / 2 ? 0 : 1];
       bloom(g, pointer.x, pointer.y - top, 48, color, 0.19);
     }
-    for (let i = 0; i < particles.length; i += 83) {
-      const p = particles[i];
+    for (let i = 0; i < sites.length; i += 83) {
+      const p = sites[i];
       const sparkle = Math.max(0, Math.sin(time * 1.7 + p.phase * 19)) ** 16;
-      if (sparkle < 0.07 || (p.freedom < 8 && p.heat < 0.15)) continue;
+      if (sparkle < 0.07 || (p.freedom < 3 && p.heat < 0.15)) continue;
       const color = colors[p.x < stageWidth / 2 ? 0 : 1];
       lens(g, p.x + p.dx, p.y + p.dy, 2 + 6 * sparkle, color, sparkle * 0.8, 0);
     }
@@ -209,7 +190,7 @@ export default function createPortraits(weights) {
   return {
     draw,
     anchor(i) {
-      const p = particles[i % particles.length];
+      const p = sites[i % sites.length];
       return {x: p.x + p.dx, y: p.y + p.dy + top};
     },
   };
