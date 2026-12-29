@@ -1,5 +1,6 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import createBandScene from './bandScene';
+import MotionButton from './MotionButton';
 import './Band.css';
 
 export default function Band({flight, children, leaving, onReturn}) {
@@ -71,26 +72,7 @@ export default function Band({flight, children, leaving, onReturn}) {
           us.
         </p>
       </article>
-      <button
-        className="band-motion"
-        type="button"
-        onClick={() => setPaused(!paused)}
-        aria-label={paused ? 'Resume motion' : 'Pause motion'}
-      >
-        <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
-          {paused ? (
-            <path d="M7 5Q7 3 9 4L20 11Q21 12 20 13L9 20Q7 21 7 19Z" fill="currentColor" />
-          ) : (
-            <path
-              d="M8.8 6v12M15.2 6v12"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeWidth="2.6"
-            />
-          )}
-        </svg>
-      </button>
+      <MotionButton paused={paused} onClick={() => setPaused(!paused)} />
     </main>
   );
 }

@@ -4,6 +4,7 @@ const {sin, cos, floor, min, hypot} = Math;
 // The middle of the fully illuminated, centered part of the flight.
 export const handoff = 0.72;
 export const bandColor = '255,24,166';
+export const artworkColor = '176,46,255';
 
 export function tunnelStars(width) {
   // Independent 3D positions, so starting a flight never changes an orbit.
@@ -49,7 +50,7 @@ export function projectTunnel(stars, width, height, x, y, t, emit) {
   }
 }
 
-export function bandTunnel(width, height, stars = tunnelStars(width)) {
+export function captureTunnel(width, height, stars = tunnelStars(width), color = bandColor) {
   const streaks = [];
   projectTunnel(
     stars,
@@ -62,5 +63,5 @@ export function bandTunnel(width, height, stars = tunnelStars(width)) {
       streaks.push({ax, ay, bx, by, w, glow, power, color});
     }
   );
-  return {width, height, stars, streaks, color: bandColor};
+  return {width, height, stars, streaks, color};
 }

@@ -52,7 +52,7 @@ function destination(index, scene, time) {
 }
 
 export function drawArrival(g, flight, scene, time, orbitTime) {
-  const {width, height} = scene;
+  const {width, height, target = (i) => destination(i, scene, orbitTime)} = scene;
   const cx = width / 2,
     cy = Math.min(height, window.innerHeight) / 2;
   const unit = hypot(width, cy * 2);
@@ -68,7 +68,7 @@ export function drawArrival(g, flight, scene, time, orbitTime) {
   for (let i = 0; i < flight.streaks.length; i++) {
     const ray = flight.streaks[i];
     const t = Math.min(1, time / (1.12 + 0.48 * ray.power + (0.12 * (i % 5)) / 4));
-    const {x, y} = destination(i, scene, orbitTime);
+    const {x, y} = target(i);
     const tx = x - cx,
       ty = y - cy;
     // Offscreen rays can have very distant heads. Shorten those beyond
@@ -93,7 +93,7 @@ export function drawArrival(g, flight, scene, time, orbitTime) {
       ray.color
     );
     // Streaks split into grains as the shutter closes. Their spread
-    // contracts to zero over the live portrait, ring or wordmark.
+    // contracts to zero over the live destination.
     g.fillStyle = 'rgb(' + ray.color + ')';
     g.globalAlpha = fade * shutter * (0.25 + 0.75 * ray.glow);
     const spread = unit * 0.047 * Math.sin(Math.PI * t) ** 2;

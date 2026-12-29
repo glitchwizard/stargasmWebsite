@@ -29,7 +29,7 @@
   touch-action: pan-y;
 }
 .band-page .return-to-galaxy,
-.band-motion,
+.band-page .scene-motion,
 .band-story {
   opacity: var(--bio-opacity, 1);
 }
@@ -85,24 +85,6 @@
 .band-story em {
   color: #8fe6ff;
   font-style: normal;
-}
-.band-motion {
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: #0f1025bc;
-  border: 1px solid #ccc7fa57;
-  border-radius: 50%;
-  cursor: pointer;
-}
-.band-motion:hover,
-.band-motion:focus-visible {
-  background: #362663;
 }
 @media (max-width: 850px), (max-aspect-ratio: 10/11) {
   .band-page {

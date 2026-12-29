@@ -1,6 +1,6 @@
 import {followCurrent, orbitSpeed, planet, ringFlow} from './orbits';
 import {drawCurrent, makeCurrent, sampleCurrent} from './current';
-import {bandTunnel, handoff, projectTunnel} from './tunnel';
+import {captureTunnel, handoff, projectTunnel} from './tunnel';
 import {trajectory} from './arrival';
 
 function routes() {
@@ -139,7 +139,7 @@ it.each([1 / 120, 1 / 60, 0.07])(
 
 it('uses identical tunnel streaks at both ends of the reversible transition', () => {
   const stars = [{x: 0.04, y: -0.06, z: 0.9, power: 0.7, color: '255,62,157'}];
-  const flight = bandTunnel(800, 640, stars);
+  const flight = captureTunnel(800, 640, stars);
   expect(flight.streaks).toHaveLength(1);
   const ray = flight.streaks[0];
   expect(trajectory(ray.bx, ray.by, 56, 99, 0)).toEqual({x: ray.bx, y: ray.by});

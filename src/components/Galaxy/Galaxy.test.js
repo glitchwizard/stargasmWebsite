@@ -64,9 +64,11 @@ it('shows only a label on hover and opens the information card on activation', (
   expect(get('.active .star-name').textContent).toBe('Artwork');
   expect(get('.details').hidden).toBe(true);
   clickButton(star);
-  expect(get('.details h2').textContent).toBe('The mark');
+  expect(get('.details h2').textContent).toBe('Art gallery');
   expect(get('.details img').src).toBe(get('.mark img').src);
-  expect(get('.watch')).toBeNull();
+  expect(get('.watch').textContent).toBe('Enter gallery');
+  expect(get('.watch').getAttribute('href')).toBe('/galaxy/artwork');
+  expect(get('.jumping')).toBeNull();
   expect(document.activeElement).toBe(get('.close'));
   clickButton(get('.close'));
   expect(get('.details').hidden).toBe(true);
@@ -148,7 +150,7 @@ function finishFlight() {
 
 it('previews The band, zooms to its card, and only flies on Meet the band', () => {
   const land = jest.fn();
-  ReactDOM.render(<Galaxy onBand={land} />, container);
+  ReactDOM.render(<Galaxy onLand={land} />, container);
   const star = get('[aria-label="The band"]');
   star.dispatchEvent(new MouseEvent('pointerenter'));
   expect(get('.active .star-name').textContent).toBe('The band');
@@ -173,10 +175,10 @@ it('previews The band, zooms to its card, and only flies on Meet the band', () =
   expect(document.activeElement).toBe(star);
 });
 
-it.each(['Live', 'Music', 'The band'])(
+it.each(['Live', 'Music', 'The band', 'Artwork'])(
   'reverses the trip from %s once when restoring a cached galaxy',
   (name) => {
-    ReactDOM.render(<Galaxy onBand={jest.fn()} />, container);
+    ReactDOM.render(<Galaxy onLand={jest.fn()} />, container);
     clickButton(get('[aria-label="' + name + '"]'));
     clickButton(get('.watch'));
     markDeparture(name);
@@ -217,14 +219,18 @@ it.each(['band', 'live'])(
   }
 );
 
-it('hands the live tunnel to the biography only when the jump completes', () => {
+it.each([
+  ['The band', 'band', '255,24,166'],
+  ['Artwork', 'artwork', '176,46,255'],
+])('hands the live tunnel to %s only when the jump completes', (name, page, color) => {
   const land = jest.fn();
-  ReactDOM.render(<Galaxy onBand={land} />, container);
-  clickButton(get('[aria-label="The band"]'));
+  ReactDOM.render(<Galaxy onLand={land} />, container);
+  clickButton(get('[aria-label="' + name + '"]'));
   clickButton(get('.watch'));
   expect(land).not.toHaveBeenCalled();
   finishFlight();
   expect(land).toHaveBeenCalledTimes(1);
-  expect(land.mock.calls[0][0].stars.length).toBeGreaterThan(0);
-  expect(window.history.state.returnStar).toBe('The band');
+  expect(land).toHaveBeenCalledWith(page, expect.objectContaining({color}));
+  expect(land.mock.calls[0][1].stars.length).toBeGreaterThan(0);
+  expect(window.history.state.returnStar).toBe(name);
 });

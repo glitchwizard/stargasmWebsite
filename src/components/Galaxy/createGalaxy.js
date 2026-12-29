@@ -1,4 +1,4 @@
-import {handoff, tunnelStars, projectTunnel, bandTunnel} from './tunnel';
+import {handoff, tunnelStars, projectTunnel, captureTunnel} from './tunnel';
 import createDisk, {fixed} from './disk';
 import {PI, TAU, clamp, mix, ramp} from './math';
 import mapGrid from './mapGrid';
@@ -547,10 +547,10 @@ export default function createGalaxy(root, destinations, select, returnFlight) {
     if (returning) {
       if (jump.t < 0.15) root.style.setProperty('--arrival', 1 - ramp(jump.t, 0, 0.15));
       if (jump.t === 0) endFlight();
-    } else if (star.destination.bio && progress >= handoff) {
+    } else if (star.destination.page && progress >= handoff) {
       // Hand off while the tunnel is still fully lit. Project at precisely
       // the same depth on both canvases, even if the last frame ran late.
-      const flight = bandTunnel(width, height, jump.stars);
+      const flight = captureTunnel(width, height, jump.stars, star.rgb);
       markDeparture(star.destination.name);
       remember();
       jump = null;

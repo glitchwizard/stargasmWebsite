@@ -39,3 +39,22 @@ code {
 .return-to-galaxy:focus-visible {
   background: #362663;
 }
+
+.scene-motion {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #0f1025bc;
+  border: 1px solid #ccc7fa57;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.scene-motion:hover,
+.scene-motion:focus-visible {
+  background: #362663;
+}
